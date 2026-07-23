@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Employee Photo Extractor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 9999px;
+      }
+      .spinner {
+        border-top-color: transparent;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-slate-50 text-slate-800">
+    <header class="border-b border-slate-200 bg-white">
+      <div
+        class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between"
+      >
+        <div>
+          <h1 class="text-xl font-semibold tracking-tight text-slate-900">
+            Employee Photo Extractor
+          </h1>
+          <p class="text-sm text-slate-500 mt-0.5">
+            Upload the ID card sheet, get every photo back out with a proper
+            filename.
+          </p>
+        </div>
+        <span
+          id="countBadge"
+          class="hidden text-xs font-medium bg-slate-900 text-white px-3 py-1 rounded-full"
+        ></span>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-8">
+      <!-- Upload zone -->
+      <div
+        id="dropZone"
+        class="relative border-2 border-dashed border-slate-300 rounded-xl bg-white hover:border-slate-400 transition-colors cursor-pointer"
+      >
+        <input id="fileInput" type="file" accept=".xlsx" class="hidden" />
+        <div
+          class="flex flex-col items-center justify-center py-14 px-6 text-center"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="w-9 h-9 text-slate-400 mb-3"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"
+            />
+          </svg>
+          <p class="text-sm font-medium text-slate-700">
+            Click to upload or drag a .xlsx file here
+          </p>
+          <p class="text-xs text-slate-400 mt-1">
+            Expects columns like Name, Emp. Code, Photo, Department...
+          </p>
+        </div>
+      </div>
+
+      <!-- File chosen / process bar -->
+      <div
+        id="fileBar"
+        class="hidden mt-4 flex items-center justify-between bg-white border border-slate-200 rounded-lg px-4 py-3"
+      >
+        <div class="flex items-center gap-2 text-sm text-slate-600 min-w-0">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="w-4 h-4 text-slate-400 shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+            />
+          </svg>
+          <span
+            id="fileName"
+            class="truncate font-medium text-slate-700"
+          ></span>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <button
+            id="clearBtn"
+            class="text-xs text-slate-400 hover:text-slate-600"
+          >
+            Clear
+          </button>
+          <button
+            id="processBtn"
+            class="bg-slate-900 hover:bg-slate-700 text-white text-sm font-medium px-4 py-2 rounded-md transition-colors"
+          >
+            Process sheet
+          </button>
+        </div>
+      </div>
+
+      <!-- Status -->
+      <div
+        id="statusBox"
+        class="hidden mt-6 flex items-center gap-3 text-sm text-slate-500"
+      >
+        <span
+          class="spinner inline-block w-4 h-4 border-2 border-slate-400 rounded-full animate-spin"
+        ></span>
+        <span id="statusText">Reading workbook...</span>
+      </div>
+
+      <div
+        id="errorBox"
+        class="hidden mt-6 border border-red-200 bg-red-50 text-red-700 text-sm rounded-lg px-4 py-3"
+      ></div>
+
+      <!-- Results toolbar -->
+      <div
+        id="resultsToolbar"
+        class="hidden mt-8 flex items-center justify-between"
+      >
+        <div class="flex items-center gap-3 flex-wrap">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Filter by name, code or department..."
+            class="text-sm border border-slate-300 rounded-md px-3 py-1.5 w-72 focus:outline-none focus:ring-2 focus:ring-slate-300"
+          />
+          <span id="matchCount" class="text-xs text-slate-400"></span>
+        </div>
+        <button
+          id="downloadAllBtn"
+          class="text-sm font-medium border border-slate-300 hover:border-slate-400 px-3 py-1.5 rounded-md text-slate-700 flex items-center gap-1.5"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="w-4 h-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"
+            />
+          </svg>
+          Download all as ZIP
+        </button>
+      </div>
+
+      <!-- Gallery -->
+      <div
+        id="gallery"
+        class="mt-5 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+      ></div>
+
+      <div
+        id="emptyNote"
+        class="hidden mt-10 text-center text-sm text-slate-400"
+      ></div>
+    </main>
+
+    <script>
+      const dropZone = document.getElementById("dropZone");
+      const fileInput = document.getElementById("fileInput");
+      const fileBar = document.getElementById("fileBar");
+      const fileName = document.getElementById("fileName");
+      const clearBtn = document.getElementById("clearBtn");
+      const processBtn = document.getElementById("processBtn");
+      const statusBox = document.getElementById("statusBox");
+      const statusText = document.getElementById("statusText");
+      const errorBox = document.getElementById("errorBox");
+      const resultsToolbar = document.getElementById("resultsToolbar");
+      const gallery = document.getElementById("gallery");
+      const countBadge = document.getElementById("countBadge");
+      const searchInput = document.getElementById("searchInput");
+      const matchCount = document.getElementById("matchCount");
+      const downloadAllBtn = document.getElementById("downloadAllBtn");
+      const emptyNote = document.getElementById("emptyNote");
+
+      let selectedFile = null;
+      let employees = []; // {name, empCode, eCode, designation, department, blood, contact, serial, blobUrl, ext, filename}
+
+      dropZone.addEventListener("click", () => fileInput.click());
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("border-slate-500");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("border-slate-500"),
+      );
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("border-slate-500");
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+      });
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files.length) handleFile(e.target.files[0]);
+      });
+
+      function handleFile(file) {
+        if (!file.name.toLowerCase().endsWith(".xlsx")) {
+          showError("Please upload a .xlsx file.");
+          return;
+        }
+        selectedFile = file;
+        fileName.textContent = file.name;
+        fileBar.classList.remove("hidden");
+        errorBox.classList.add("hidden");
+      }
+
+      clearBtn.addEventListener("click", () => {
+        selectedFile = null;
+        fileInput.value = "";
+        fileBar.classList.add("hidden");
+        resetResults();
+      });
+
+      function resetResults() {
+        employees.forEach((e) => e.blobUrl && URL.revokeObjectURL(e.blobUrl));
+        employees = [];
+        gallery.innerHTML = "";
+        resultsToolbar.classList.add("hidden");
+        countBadge.classList.add("hidden");
+        emptyNote.classList.add("hidden");
+        errorBox.classList.add("hidden");
+      }
+
+      function showError(msg) {
+        errorBox.textContent = msg;
+        errorBox.classList.remove("hidden");
+      }
+
+      function setStatus(msg) {
+        statusBox.classList.remove("hidden");
+        statusText.textContent = msg;
+      }
+      function hideStatus() {
+        statusBox.classList.add("hidden");
+      }
+
+      processBtn.addEventListener("click", async () => {
+        if (!selectedFile) return;
+        resetResults();
+        setStatus("Reading workbook...");
+        try {
+          const buffer = await selectedFile.arrayBuffer();
+          const zip = await JSZip.loadAsync(buffer);
+          const result = await extractEmployees(zip, setStatus);
+          employees = result;
+          hideStatus();
+          if (!employees.length) {
+            emptyNote.textContent =
+              "No employee rows with photos were found in this sheet.";
+            emptyNote.classList.remove("hidden");
+            return;
+          }
+          renderGallery(employees);
+          resultsToolbar.classList.remove("hidden");
+          countBadge.textContent = employees.length + " photos found";
+          countBadge.classList.remove("hidden");
+        } catch (err) {
+          console.error(err);
+          hideStatus();
+          showError("Could not process this file: " + err.message);
+        }
+      });
+
+      function colLetterToIndex(letter) {
+        let n = 0;
+        for (let i = 0; i < letter.length; i++)
+          n = n * 26 + (letter.charCodeAt(i) - 64);
+        return n - 1;
+      }
+      function cellRefToRowCol(ref) {
+        const m = ref.match(/^([A-Z]+)(\d+)$/);
+        return { col: colLetterToIndex(m[1]), row: parseInt(m[2], 10) };
+      }
+      function normalizeHeader(text) {
+        return text
+          .toLowerCase()
+          .replace(/\./g, "")
+          .replace(/-/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+      function sanitize(str) {
+        return (
+          (str || "")
+            .toString()
+            .trim()
+            .replace(/[^a-zA-Z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "") || "unknown"
+        );
+      }
+
+      async function extractEmployees(zip, setStatus) {
+        const parser = new DOMParser();
+
+        // shared strings
+        let sharedStrings = [];
+        const ssFile = zip.file("xl/sharedStrings.xml");
+        if (ssFile) {
+          const ssXml = parser.parseFromString(
+            await ssFile.async("text"),
+            "application/xml",
+          );
+          sharedStrings = Array.from(ssXml.getElementsByTagName("si")).map(
+            (si) =>
+              Array.from(si.getElementsByTagName("t"))
+                .map((t) => t.textContent)
+                .join(""),
+          );
+        }
+
+        // workbook rels: rId -> worksheet path
+        const wbRelsXml = parser.parseFromString(
+          await zip.file("xl/_rels/workbook.xml.rels").async("text"),
+          "application/xml",
+        );
+        const relIdToTarget = {};
+        Array.from(wbRelsXml.getElementsByTagName("Relationship")).forEach(
+          (r) => {
+            relIdToTarget[r.getAttribute("Id")] = r.getAttribute("Target");
+          },
+        );
+
+        // workbook.xml: sheet order + rIds
+        const wbXml = parser.parseFromString(
+          await zip.file("xl/workbook.xml").async("text"),
+          "application/xml",
+        );
+        const sheetEntries = Array.from(
+          wbXml.getElementsByTagName("sheet"),
+        ).map((s) => ({
+          name: s.getAttribute("name"),
+          rId: s.getAttribute("r:id"),
+        }));
+
+        const allEmployees = [];
+
+        for (const entry of sheetEntries) {
+          const target = relIdToTarget[entry.rId];
+          if (!target || !target.includes("worksheets/")) continue;
+          const sheetPath = "xl/" + target.replace(/^\.?\//, "");
+          const sheetFile = zip.file(sheetPath);
+          if (!sheetFile) continue;
+
+          setStatus('Reading sheet "' + entry.name + '"...');
+          const sheetXml = parser.parseFromString(
+            await sheetFile.async("text"),
+            "application/xml",
+          );
+          const rows = Array.from(sheetXml.getElementsByTagName("row"));
+
+          // Build cell grid: rowNum -> { colIndex: value }
+          const grid = {};
+          let maxRow = 0;
+          rows.forEach((row) => {
+            const rowNum = parseInt(row.getAttribute("r"), 10);
+            maxRow = Math.max(maxRow, rowNum);
+            const cells = Array.from(row.getElementsByTagName("c"));
+            const rowData = {};
+            cells.forEach((c) => {
+              const ref = c.getAttribute("r");
+              if (!ref) return;
+              const { col } = cellRefToRowCol(ref);
+              const type = c.getAttribute("t");
+              let value = "";
+              const vNode = c.getElementsByTagName("v")[0];
+              if (type === "s" && vNode) {
+                value = sharedStrings[parseInt(vNode.textContent, 10)] || "";
+              } else if (type === "inlineStr") {
+                const isNode = c.getElementsByTagName("is")[0];
+                value = isNode
+                  ? Array.from(isNode.getElementsByTagName("t"))
+                      .map((t) => t.textContent)
+                      .join("")
+                  : "";
+              } else if (vNode) {
+                value = vNode.textContent;
+              }
+              rowData[col] = value;
+            });
+            grid[rowNum] = rowData;
+          });
+
+          // Find header row: first row containing a cell that normalizes to "name"
+          let headerRowNum = null;
+          let colMap = {};
+          for (const rowNum of Object.keys(grid)
+            .map(Number)
+            .sort((a, b) => a - b)) {
+            const rowData = grid[rowNum];
+            const candidate = {};
+            Object.entries(rowData).forEach(([col, val]) => {
+              const norm = normalizeHeader(String(val));
+              if (norm === "name") candidate.name = parseInt(col);
+              else if (norm === "emp code" || norm === "ecode")
+                candidate.empCode = parseInt(col);
+              else if (norm === "e code") candidate.eCode = parseInt(col);
+              else if (norm === "designation")
+                candidate.designation = parseInt(col);
+              else if (norm === "department")
+                candidate.department = parseInt(col);
+              else if (norm.includes("blood")) candidate.blood = parseInt(col);
+              else if (norm === "photo") candidate.photo = parseInt(col);
+              else if (norm.includes("contact") || norm.includes("mobile"))
+                candidate.contact = parseInt(col);
+              else if (norm === "sno" || norm.includes("s no"))
+                candidate.serial = parseInt(col);
+            });
+            if (candidate.name !== undefined) {
+              headerRowNum = rowNum;
+              colMap = candidate;
+              break;
+            }
+          }
+          if (headerRowNum === null) continue; // no recognizable header on this sheet
+
+          // Find drawing for this worksheet
+          const sheetFileName = target.split("/").pop();
+          const sheetRelsPath =
+            "xl/worksheets/_rels/" + sheetFileName + ".rels";
+          const sheetRelsFile = zip.file(sheetRelsPath);
+          let rowToImage = {}; // rowNum(1-indexed) -> media path
+
+          if (sheetRelsFile) {
+            const sheetRelsXml = parser.parseFromString(
+              await sheetRelsFile.async("text"),
+              "application/xml",
+            );
+            const drawingRel = Array.from(
+              sheetRelsXml.getElementsByTagName("Relationship"),
+            ).find((r) => r.getAttribute("Type").includes("/drawing"));
+            if (drawingRel) {
+              const drawingTarget = drawingRel.getAttribute("Target"); // ../drawings/drawingN.xml
+              const drawingFileName = drawingTarget.split("/").pop();
+              const drawingPath = "xl/drawings/" + drawingFileName;
+              const drawingRelsPath =
+                "xl/drawings/_rels/" + drawingFileName + ".rels";
+
+              const drawingFile = zip.file(drawingPath);
+              const drawingRelsFile = zip.file(drawingRelsPath);
+              if (drawingFile && drawingRelsFile) {
+                const drawingRelsXml = parser.parseFromString(
+                  await drawingRelsFile.async("text"),
+                  "application/xml",
+                );
+                const embedIdToMedia = {};
+                Array.from(
+                  drawingRelsXml.getElementsByTagName("Relationship"),
+                ).forEach((r) => {
+                  embedIdToMedia[r.getAttribute("Id")] =
+                    "xl/media/" + r.getAttribute("Target").split("/").pop();
+                });
+
+                const drawingXml = parser.parseFromString(
+                  await drawingFile.async("text"),
+                  "application/xml",
+                );
+                const anchors = Array.from(
+                  drawingXml.getElementsByTagName("xdr:twoCellAnchor"),
+                ).concat(
+                  Array.from(drawingXml.getElementsByTagName("twoCellAnchor")),
+                );
+
+                anchors.forEach((anchor) => {
+                  const pic =
+                    anchor.getElementsByTagName("xdr:pic")[0] ||
+                    anchor.getElementsByTagName("pic")[0];
+                  if (!pic) return;
+                  const blip =
+                    pic.getElementsByTagName("a:blip")[0] ||
+                    pic.getElementsByTagName("blip")[0];
+                  if (!blip) return;
+                  const embedId = blip.getAttribute("r:embed");
+                  const mediaPath = embedIdToMedia[embedId];
+                  if (!mediaPath) return;
+
+                  const fromNode =
+                    anchor.getElementsByTagName("xdr:from")[0] ||
+                    anchor.getElementsByTagName("from")[0];
+                  if (!fromNode) return;
+                  const fromRowNode =
+                    fromNode.getElementsByTagName("xdr:row")[0] ||
+                    fromNode.getElementsByTagName("row")[0];
+                  const fromRow = parseInt(fromRowNode.textContent, 10) + 1; // 0-indexed -> 1-indexed
+                  rowToImage[fromRow] = mediaPath;
+                });
+              }
+            }
+          }
+
+          // Build employee records
+          const rowNums = Object.keys(grid)
+            .map(Number)
+            .filter((n) => n > headerRowNum)
+            .sort((a, b) => a - b);
+          for (const rowNum of rowNums) {
+            const rowData = grid[rowNum];
+            const name =
+              colMap.name !== undefined
+                ? (rowData[colMap.name] || "").toString().trim()
+                : "";
+            if (!name) continue;
+            const mediaPath = rowToImage[rowNum];
+            if (!mediaPath) continue;
+            const mediaFile = zip.file(mediaPath);
+            if (!mediaFile) continue;
+
+            const ext = mediaPath.split(".").pop().toLowerCase();
+            const mime =
+              ext === "png"
+                ? "image/png"
+                : ext === "gif"
+                  ? "image/gif"
+                  : "image/jpeg";
+            const base64 = await mediaFile.async("base64");
+            const blobUrl = "data:" + mime + ";base64," + base64;
+
+            const empCode =
+              colMap.empCode !== undefined
+                ? (rowData[colMap.empCode] || "").toString().trim()
+                : "";
+            const record = {
+              sheet: entry.name,
+              name,
+              empCode,
+              eCode:
+                colMap.eCode !== undefined
+                  ? (rowData[colMap.eCode] || "").toString().trim()
+                  : "",
+              designation:
+                colMap.designation !== undefined
+                  ? (rowData[colMap.designation] || "").toString().trim()
+                  : "",
+              department:
+                colMap.department !== undefined
+                  ? (rowData[colMap.department] || "").toString().trim()
+                  : "",
+              blood:
+                colMap.blood !== undefined
+                  ? (rowData[colMap.blood] || "").toString().trim()
+                  : "",
+              contact:
+                colMap.contact !== undefined
+                  ? (rowData[colMap.contact] || "").toString().trim()
+                  : "",
+              blobUrl,
+              ext: ext === "jpeg" ? "jpg" : ext,
+            };
+            record.filename =
+              sanitize(record.name) +
+              (record.empCode ? "_" + sanitize(record.empCode) : "") +
+              "." +
+              record.ext;
+            allEmployees.push(record);
+          }
+        }
+
+        return dedupeEmployees(allEmployees);
+      }
+
+      function dedupeEmployees(list) {
+        const seen = new Map();
+        const result = [];
+        for (const emp of list) {
+          const key = (emp.empCode ? emp.empCode : emp.name)
+            .toString()
+            .trim()
+            .toUpperCase()
+            .replace(/\s+/g, " ");
+          if (seen.has(key)) continue;
+          seen.set(key, true);
+          result.push(emp);
+        }
+        return result;
+      }
+
+      function renderGallery(list) {
+        gallery.innerHTML = "";
+        list.forEach((emp) => gallery.appendChild(makeCard(emp)));
+      }
+
+      function makeCard(emp) {
+        const card = document.createElement("div");
+        card.className =
+          "group bg-white border border-slate-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow";
+        card.dataset.search = (
+          emp.name +
+          " " +
+          emp.empCode +
+          " " +
+          emp.department +
+          " " +
+          emp.designation
+        ).toLowerCase();
+
+        card.innerHTML = `
+    <div class="aspect-square bg-slate-100 overflow-hidden">
+      <img src="${emp.blobUrl}" alt="${emp.name}" class="w-full h-full object-cover" loading="lazy" />
+    </div>
+    <div class="p-3">
+      <p class="text-sm font-semibold text-slate-900 truncate" title="${emp.name}">${emp.name}</p>
+      <p class="text-xs text-slate-500 truncate">${emp.empCode || "—"}${emp.department ? " · " + emp.department : ""}</p>
+      <a href="${emp.blobUrl}" download="${emp.filename}"
+         class="mt-2 flex items-center justify-center gap-1.5 w-full text-xs font-medium bg-slate-900 hover:bg-slate-700 text-white rounded-md py-1.5 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+        </svg>
+        Download
+      </a>
+    </div>
+  `;
+        return card;
+      }
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        const cards = Array.from(gallery.children);
+        let visible = 0;
+        cards.forEach((card) => {
+          const match = !q || card.dataset.search.includes(q);
+          card.style.display = match ? "" : "none";
+          if (match) visible++;
+        });
+        matchCount.textContent = q
+          ? visible + " match" + (visible === 1 ? "" : "es")
+          : "";
+      });
+
+      downloadAllBtn.addEventListener("click", async () => {
+        downloadAllBtn.disabled = true;
+        const originalHtml = downloadAllBtn.innerHTML;
+        downloadAllBtn.textContent = "Zipping...";
+        try {
+          const zip = new JSZip();
+          employees.forEach((emp) => {
+            const base64 = emp.blobUrl.split(",")[1];
+            zip.file(emp.filename, base64, { base64: true });
+          });
+          const blob = await zip.generateAsync({ type: "blob" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "employee_photos.zip";
+          a.click();
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          showError("Could not build the zip: " + err.message);
+        } finally {
+          downloadAllBtn.disabled = false;
+          downloadAllBtn.innerHTML = originalHtml;
+        }
+      });
+    </script>
+  </body>
+</html>
